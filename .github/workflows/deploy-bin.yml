@@ -87,7 +87,7 @@ jobs:
           cp linux-galaxyaudio-bin/{PKGBUILD,.SRCINFO,linux-galaxyaudio-bin.install,linux-galaxyaudio.preset} deploy-bin/
           
       - name: Publish to AUR
-        uses: KSXGitHub/github-actions-deploy-aur@v4.1.2
+        uses: KSXGitHub/github-actions-deploy-aur@v4.2.0
         with:
           pkgname: linux-galaxyaudio-bin
           pkgbuild: ./deploy-bin/PKGBUILD

@@ -27,6 +27,9 @@ jobs:
         run: pacman -Syu --noconfirm --overwrite '*' git bc kmod libelf cpio perl tar xz python pahole pacman-contrib curl github-cli sudo ccache
           
       - uses: actions/checkout@v4
+
+      - name: Validate patcher
+        run: python -m py_compile patch_kernel.py
       
       - name: Cache ccache
         uses: actions/cache@v4
@@ -163,7 +166,7 @@ jobs:
           
       - name: Publish to AUR (bin)
         if: steps.build-kernel.outputs.status == 'built'
-        uses: KSXGitHub/github-actions-deploy-aur@v4.1.2
+        uses: KSXGitHub/github-actions-deploy-aur@v4.2.0
         with:
           pkgname: linux-galaxyaudio-bin
           pkgbuild: ./deploy-bin/PKGBUILD

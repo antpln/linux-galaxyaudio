@@ -10,25 +10,28 @@ def main():
     
     kernel_dir = sys.argv[1]
     print(f"Applying smart kernel patches to: {kernel_dir}")
+    errors = []
 
     # 1. drivers/acpi/scan.c
     scan_path = os.path.join(kernel_dir, "drivers/acpi/scan.c")
     if os.path.exists(scan_path):
         with open(scan_path, "r") as f:
             content = f.read()
-        if '{"MAX98390", }' not in content:
+        if not re.search(r'\{\s*"MAX98390"\s*,\s*\}', content):
             # Look for a place to insert near similar serial bus audio codecs
             pattern = r'(\t+)\{"TXNW2781", \},'
             match = re.search(pattern, content)
             if match:
                 indent = match.group(1)
-                content = content.replace('{"TXNW2781", },', f'{indent}{{"MAX98390", }},\n{indent}{{"TXNW2781", }},')
+                content = content.replace('{"TXNW2781", },', f'{indent}{{"MAX98390", }},\n{indent}{{"TXNW2781", }},', 1)
             else:
                 pattern = r'(\t+)\{"CLSA0100", \},'
                 match = re.search(pattern, content)
                 if match:
                     indent = match.group(1)
-                    content = content.replace('{"CLSA0100", },', f'{indent}{{"MAX98390", }},\n{indent}{{"CLSA0100", }},')
+                    content = content.replace('{"CLSA0100", },', f'{indent}{{"MAX98390", }},\n{indent}{{"CLSA0100", }},', 1)
+                else:
+                    errors.append("drivers/acpi/scan.c: no insertion anchor found")
             with open(scan_path, "w") as f:
                 f.write(content)
             print("Successfully patched scan.c")
@@ -80,8 +83,13 @@ def main():
         with open(max_c_path, "r") as f:
             content = f.read()
         if "EXPORT_SYMBOL_GPL(max98390_regmap);" not in content:
-            content = content.replace("static const struct regmap_config max98390_regmap =", "const struct regmap_config max98390_regmap =")
-            content = content.replace(".cache_type       = REGCACHE_RBTREE,\n};", ".cache_type       = REGCACHE_RBTREE,\n};\nEXPORT_SYMBOL_GPL(max98390_regmap);")
+            content = content.replace("static const struct regmap_config max98390_regmap =", "const struct regmap_config max98390_regmap =", 1)
+            regmap = re.search(r'(?:static )?const struct regmap_config max98390_regmap\s*=\s*\{.*?\n\};', content, re.DOTALL)
+            if regmap:
+                end = regmap.end()
+                content = content[:end] + "\nEXPORT_SYMBOL_GPL(max98390_regmap);" + content[end:]
+            else:
+                errors.append("sound/soc/codecs/max98390.c: regmap definition not found")
             
             if '"MAX98390"' not in content:
                 content = content.replace('{ "MX98390", 0 },', '{ "MAX98390", 0 },\n\t{ "MX98390", 0 },')
@@ -150,6 +158,14 @@ comment "Set to Y if you want auto-loading the side codec driver"
             max_src = "\nsnd-hda-scodec-max98390-y :=\tmax98390_hda.o max98390_hda_filters.o\nsnd-hda-scodec-max98390-i2c-y := max98390_hda_i2c.o"
             if target_src in content:
                 content = content.replace(target_src, target_src + max_src)
+            else:
+                # The surrounding codec list has changed several times upstream.
+                # Insert the object definitions before the first build target.
+                first_obj = re.search(r'^obj-\$\(', content, re.MULTILINE)
+                if first_obj:
+                    content = content[:first_obj.start()] + max_src.lstrip("\n") + "\n" + content[first_obj.start():]
+                else:
+                    errors.append("sound/hda/codecs/side-codecs/Makefile: no insertion anchor found")
             
             # Append targets at the end
             max_objs = "\nobj-$(CONFIG_SND_HDA_SCODEC_MAX98390) += snd-hda-scodec-max98390.o\nobj-$(CONFIG_SND_HDA_SCODEC_MAX98390_I2C) += snd-hda-scodec-max98390-i2c.o\n"
@@ -301,8 +317,31 @@ static void max98390_fixup_i2c_two(struct hda_codec *codec, const struct hda_fix
         with open(alc_path, "w") as f:
             f.write(content)
         print("Successfully patched alc269.c")
-    else:
-        print("Warning: sound/hda/codecs/realtek/alc269.c not found")
+    required = [
+        ("drivers/acpi/scan.c", r'\{\s*"MAX98390"\s*,\s*\}'),
+        ("drivers/platform/x86/serial-multi-instantiate.c", r'\{\s*"MAX98390",\s*\(unsigned long\)&max98390_hda\s*\}'),
+        ("sound/soc/codecs/max98390.c", r'EXPORT_SYMBOL_GPL\(max98390_regmap\);'),
+        ("sound/soc/codecs/max98390.h", r'extern const struct regmap_config max98390_regmap;'),
+        ("sound/hda/codecs/side-codecs/Kconfig", r'config SND_HDA_SCODEC_MAX98390_I2C'),
+        ("sound/hda/codecs/side-codecs/Makefile", r'obj-\$\(CONFIG_SND_HDA_SCODEC_MAX98390_I2C\)'),
+        ("sound/hda/codecs/realtek/alc269.c", r'ALC298_FIXUP_SAMSUNG_MAX98390_4_AMPS'),
+    ]
+    for relative_path, pattern in required:
+        path = os.path.join(kernel_dir, relative_path)
+        if not os.path.exists(path):
+            errors.append(f"{relative_path}: file not found")
+            continue
+        with open(path, "r") as f:
+            if not re.search(pattern, f.read()):
+                errors.append(f"{relative_path}: required patch marker missing")
+
+    if errors:
+        print("Patch validation failed:", file=sys.stderr)
+        for error in errors:
+            print(f"  - {error}", file=sys.stderr)
+        sys.exit(1)
+
+    print("All required kernel patch markers are present")
 
 if __name__ == "__main__":
     main()
