@@ -137,6 +137,7 @@ jobs:
           git config --global --add safe.directory "$PWD"
           
           git add PKGBUILD .SRCINFO linux-galaxyaudio-bin/PKGBUILD linux-galaxyaudio-bin/.SRCINFO
+          git commit -m "Update to ${ARCH_VER}" || true
           
           # Release
           # If forcing, or if the tag exists for some reason, delete it first to allow replacement
@@ -151,7 +152,7 @@ jobs:
             *.pkg.tar.zst
           
           # Push repository changes only after successful release
-          if [ -n "$(git status --porcelain PKGBUILD .SRCINFO linux-galaxyaudio-bin/PKGBUILD linux-galaxyaudio-bin/.SRCINFO)" ]; then
+          if [ "$(git rev-parse HEAD)" != "$(git rev-parse '@{u}')" ]; then
             git push
           else
             echo "No changes to push."
@@ -179,3 +180,25 @@ jobs:
             deploy-bin/.SRCINFO
             deploy-bin/linux-galaxyaudio-bin.install
             deploy-bin/linux-galaxyaudio.preset
+
+      - name: Publish to AUR (source)
+        if: steps.build-kernel.outputs.status == 'built'
+        uses: KSXGitHub/github-actions-deploy-aur@v4.2.0
+        with:
+          pkgname: linux-galaxyaudio
+          pkgbuild: ./PKGBUILD
+          commit_username: ${{ secrets.AUR_USERNAME }}
+          commit_email: ${{ secrets.AUR_EMAIL }}
+          ssh_private_key: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+          commit_message: "Update to ${{ steps.build-kernel.outputs.version }}"
+          assets: |
+            PKGBUILD
+            .SRCINFO
+            linux-galaxyaudio.install
+            config
+            patch_kernel.py
+            max98390_hda.c
+            max98390_hda.h
+            max98390_hda_filters.c
+            max98390_hda_filters.h
+            max98390_hda_i2c.c

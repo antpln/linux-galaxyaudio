@@ -2,6 +2,7 @@
 
 [![Build](https://github.com/antpln/linux-galaxyaudio/actions/workflows/build.yml/badge.svg)](https://github.com/antpln/linux-galaxyaudio/actions/workflows/build.yml)
 [![AUR](https://img.shields.io/aur/version/linux-galaxyaudio)](https://aur.archlinux.org/packages/linux-galaxyaudio)
+[![AUR bin](https://img.shields.io/aur/version/linux-galaxyaudio-bin?label=aur%20bin)](https://aur.archlinux.org/packages/linux-galaxyaudio-bin)
 
 Arch Linux kernel with sound support for Samsung Galaxy Book 4/5 (and some GB2).
 

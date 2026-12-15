@@ -32,4 +32,9 @@ jobs:
             .SRCINFO
             linux-galaxyaudio.install
             config
-            max98390-sound.patch
+            patch_kernel.py
+            max98390_hda.c
+            max98390_hda.h
+            max98390_hda_filters.c
+            max98390_hda_filters.h
+            max98390_hda_i2c.c
